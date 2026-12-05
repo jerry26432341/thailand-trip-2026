@@ -1,1 +1,33 @@
-const CACHE='thailand-escape-v2';const FILES=['./','./index.html','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES))));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k))))));self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;if(new URL(e.request.url).origin!==location.origin)return;e.respondWith(caches.match(e.request).then(res=>res||fetch(e.request).then(net=>{const cp=net.clone();caches.open(CACHE).then(c=>c.put(e.request,cp));return net}).catch(()=>res)))});
+const CACHE = 'the-seven-escape-pages-v1';
+const HOME = new URL('./index.html', self.registration.scope).href;
+
+self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    const old = keys.filter(key => key !== CACHE &&
+      (key.startsWith('thailand-escape-') || key.startsWith('the-seven-escape-pages-')));
+    await Promise.all(old.map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  if (event.request.mode !== 'navigate' || !event.request.url.startsWith(self.registration.scope)) return;
+  event.respondWith((async () => {
+    try {
+      const response = await fetch(event.request, {cache: 'no-cache'});
+      if (response.ok) {
+        try {
+          const cache = await caches.open(CACHE);
+          await cache.put(HOME, response.clone());
+        } catch {
+          // A cache failure must not block a successful network response.
+        }
+      }
+      return response;
+    } catch {
+      return (await caches.match(HOME)) || Response.error();
+    }
+  })());
+});
