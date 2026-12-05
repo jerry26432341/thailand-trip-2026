@@ -12,7 +12,23 @@ self.addEventListener('activate', event => {
   })());
 });
 
+const PHOTOS = new URL('./trip-media/photos/', self.registration.scope).href;
+
 self.addEventListener('fetch', event => {
+  // Itinerary photos: network first, keep a copy for offline viewing.
+  if (event.request.method === 'GET' && event.request.url.startsWith(PHOTOS)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      try {
+        const response = await fetch(event.request);
+        if (response.ok) cache.put(event.request, response.clone());
+        return response;
+      } catch {
+        return (await cache.match(event.request)) || Response.error();
+      }
+    })());
+    return;
+  }
   if (event.request.mode !== 'navigate' || !event.request.url.startsWith(self.registration.scope)) return;
   const network = fetch(event.request, {cache: 'no-cache'});
   event.waitUntil(network.then(response => {
