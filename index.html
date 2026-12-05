@@ -412,6 +412,8 @@ body{
   {
     // Vijit Chao Phraya film: play only 3.6s–66.8s (skips the "2025" logo intro and end card).
     const START = 3.6, END = 66.8;
+    // Mid-film drone show spelling "Vijit Chao Phraya Thailand 2025": jump over it.
+    const SKIPS = [[33.8, 43.15]];
     const frame = document.getElementById('bannerVimeo');
     const wrap = frame.parentElement;
     const hero = wrap.parentElement;
@@ -443,6 +445,8 @@ body{
         heard = true;
         const t = msg.data.seconds;
         if (t >= END || t < START - 0.3) { seeking = true; send('setCurrentTime', START); return; }
+        const skip = SKIPS.find(([a, b]) => t >= a && t < b);
+        if (skip) { send('setCurrentTime', skip[1]); return; }
         if (seeking) { seeking = false; wrap.classList.add('is-playing'); }
       }
     });
@@ -1373,6 +1377,17 @@ function tourDrawStatic(){
  document.querySelectorAll('[data-tour-stop]').forEach(b=>b.onclick=()=>tourSeek(+b.dataset.tourStop));
  tourStop=0;tourSetStop(0);
 }
+// Share of the route (by real map distance) covered when the cat is `t` of the way through leg `segment`.
+function tourRouteFraction(pts, segment, t = 0){
+ const legs = [];
+ for (let i = 0; i < pts.length - 1; i++) legs.push(Math.hypot(pts[i+1].map.x - pts[i].map.x, pts[i+1].map.y - pts[i].map.y));
+ const total = legs.reduce((a, b) => a + b, 0);
+ if (!total) return pts.length > 1 ? Math.min(1, (segment + t) / (pts.length - 1)) : 1;
+ let done = 0;
+ for (let i = 0; i < Math.min(segment, legs.length); i++) done += legs[i];
+ if (segment < legs.length) done += legs[segment] * t;
+ return Math.min(1, done / total);
+}
 function tourCatTo(p){let c=document.getElementById('tourCat');const point = p.map || p; c.setAttribute('x',point.x-78);c.setAttribute('y',point.y-78);}
 function tourSetStop(i){
  const d=days[tourDay],p=d.points[i];
@@ -1391,7 +1406,7 @@ function tourSetStop(i){
  document.getElementById('tourStatus').textContent=`${p.crossed ? "✕ 已劃掉｜" : ""}${p.time}　${p.name}`;
  document.querySelectorAll('.tour-step').forEach((el,k)=>el.classList.toggle('current',k===i)||el.classList.toggle('passed',k<i));
 }
-function tourSeek(i){tourCancel();tourElapsed=0;tourTickStart=0;tourStop=i;tourSetStop(i);tourCatTo(days[tourDay].points[i]);let path=document.getElementById('tourCompleted');if(path)path.setAttribute('stroke-dasharray',`${i/Math.max(1,days[tourDay].points.length-1)*100} 100`);document.getElementById('tourProgress').style.width=`${i/Math.max(1,days[tourDay].points.length-1)*100}%`;tourPaused=true;document.getElementById('tourPlay').textContent='▶ 繼續播放';}
+function tourSeek(i){tourCancel();tourElapsed=0;tourTickStart=0;tourStop=i;tourSetStop(i);tourCatTo(days[tourDay].points[i]);let path=document.getElementById('tourCompleted');if(path)path.setAttribute('stroke-dasharray',`${tourRouteFraction(days[tourDay].points,i)*100} 100`);document.getElementById('tourProgress').style.width=`${i/Math.max(1,days[tourDay].points.length-1)*100}%`;tourPaused=true;document.getElementById('tourPlay').textContent='▶ 繼續播放';}
 function tourFrame(t){
  if(tourPaused)return;
  if(!tourTickStart)tourTickStart=t;
@@ -1405,7 +1420,7 @@ function tourFrame(t){
  let segment=tourStop;let pos=pts[segment];let complete=segment/Math.max(1,pts.length-1);
  if(segment<pts.length-1){pos=pointPosBetween(pts[segment].map,pts[segment+1].map,tleg);complete=(segment+tleg)/(pts.length-1);}
  tourCatTo(pos);
- const line=document.getElementById('tourCompleted');if(line)line.setAttribute('stroke-dasharray',`${complete*100} 100`);
+ const line=document.getElementById('tourCompleted');if(line)line.setAttribute('stroke-dasharray',`${tourRouteFraction(pts,segment,segment<pts.length-1?tleg:0)*100} 100`);
  document.getElementById('tourProgress').style.width=`${complete*100}%`;
  tourAnimation=requestAnimationFrame(tourFrame);
 }
