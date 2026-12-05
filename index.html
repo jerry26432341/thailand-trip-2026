@@ -379,9 +379,6 @@ body{
   background:linear-gradient(90deg,#111623ef 0%,#111623d6 30%,#11162374 66%,#1116232c 100%);
 }
 .hero-night-film{position:absolute;inset:0;z-index:-2;width:100%;height:100%;max-width:none;object-fit:cover;object-position:center 58%;pointer-events:none}
-.hero-night-embed{position:absolute;inset:0;z-index:-2;overflow:hidden;container-type:size;opacity:0;pointer-events:none}
-.hero-night-embed[data-playing]{opacity:1}
-.hero-night-embed iframe{position:absolute;left:50%;top:50%;width:max(100cqw,177.78cqh);height:max(100cqh,56.25cqw);transform:translate(-50%,-50%);border:0}
 .hero-night-inner{width:100%;padding-inline:clamp(20px,5vw,66px)}
 .hero-night .hero-copy{max-width:620px}
 .hero-night h1{color:#fff;font-size:clamp(46px,7vw,92px);line-height:1.06;margin:0 0 16px}
@@ -395,14 +392,26 @@ body{
   .hero-night::before{background:linear-gradient(0deg,#111623f5 0%,#111623a3 54%,#1116232c 100%)}
   .hero-night .cta>*{width:auto}
 }
-@media(prefers-reduced-motion:reduce){.hero-night-film,.hero-night-embed{display:none}}
+@media(prefers-reduced-motion:reduce){.hero-night-film{display:none}}
 </style>
 </head>
 <body>
 <nav class="nav"><div class="nav-inner"><div class="brand">THE <b>SEVEN</b> ESCAPE ✳</div><div class="nav-actions"><a class="btn" href="#explore">編輯行程</a><a class="btn" href="#discussion">討論與匯出</a><button class="btn" id="shareBtn">↗ 分享</button><button class="btn" id="openSlide">▶ 展示模式</button></div></div></nav>
 <header class="hero hero-night">
-  <video id="bannerFilm" class="hero-night-film" muted playsinline loop preload="none" poster="trip-media/banner-bangkok-night-poster.jpg?v=night-2" src="trip-media/banner-bangkok-night.mp4?v=night-2" aria-hidden="true"></video>
-  <div id="bannerOfficialFilm" class="hero-night-embed" aria-hidden="true"></div>
+  <video id="bannerFilm" class="hero-night-film" muted playsinline loop preload="none" poster="trip-media/banner-bangkok-night-poster.jpg?v=night-2" src="trip-media/banner-bangkok-night-1080p.mp4" aria-hidden="true"></video>
+  <script>
+  {
+    const film = document.getElementById('bannerFilm');
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    function syncMotion() {
+      if (motion.matches) film.pause();
+      else film.play().catch(() => {});
+    }
+    film.addEventListener('error', () => { film.hidden = true; });
+    motion.addEventListener('change', syncMotion);
+    syncMotion();
+  }
+  </script>
   <div class="wrap hero-night-inner">
     <div class="hero-copy">
       <p class="hero-night-date">2026/12/24–12/28</p>
@@ -1568,94 +1577,6 @@ document.addEventListener('error', event => {
     image.hidden = true;
   }
 }, true);
-const bannerFilm = document.getElementById('bannerFilm');
-const bannerMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const bannerOfficialFilm = document.getElementById('bannerOfficialFilm');
-const officialBannerStart = 20;
-const officialBannerEnd = 32;
-const officialBannerWait = 7000;
-let bannerOfficialPlayer;
-let officialBannerSeeking = false;
-let bannerSource = 'pending';
-let bannerFallbackTimer;
-
-function showLocalBanner() {
-  clearTimeout(bannerFallbackTimer);
-  bannerSource = 'local';
-  bannerOfficialFilm.removeAttribute('data-playing');
-  if (bannerOfficialPlayer) bannerOfficialPlayer.destroy().catch(() => {});
-  bannerOfficialFilm.replaceChildren();
-  bannerOfficialPlayer = undefined;
-  if (!bannerMotion.matches) bannerFilm.play().catch(() => {});
-}
-
-async function playOfficialBannerExcerpt() {
-  if (!bannerOfficialPlayer || officialBannerSeeking || bannerMotion.matches) return;
-  const player = bannerOfficialPlayer;
-  officialBannerSeeking = true;
-  try {
-    await player.setCurrentTime(officialBannerStart);
-    if (!bannerMotion.matches && player === bannerOfficialPlayer) await player.play();
-  } catch {
-    if (player === bannerOfficialPlayer) showLocalBanner();
-  } finally {
-    officialBannerSeeking = false;
-  }
-}
-
-function loadOfficialBanner() {
-  if (bannerSource !== 'pending' || bannerOfficialPlayer || bannerMotion.matches) return;
-  const frame = document.createElement('iframe');
-  frame.title = 'Vijit Chao Phraya 2025 – Light of Siam';
-  frame.tabIndex = -1;
-  frame.allow = 'autoplay; fullscreen; encrypted-media';
-  frame.referrerPolicy = 'strict-origin-when-cross-origin';
-  frame.src = 'https://player.vimeo.com/video/1135284509?background=1&autoplay=0&muted=1&loop=0&playsinline=1&dnt=1&initial_quality=1080p&max_quality=4k';
-  bannerOfficialFilm.replaceChildren(frame);
-  bannerOfficialPlayer = new Vimeo.Player(frame);
-  bannerOfficialPlayer.on('timeupdate', ({seconds}) => {
-    if (bannerSource === 'local' || bannerMotion.matches || officialBannerSeeking) return;
-    if (seconds >= officialBannerEnd) {
-      playOfficialBannerExcerpt();
-      return;
-    }
-    if (seconds < officialBannerStart || bannerOfficialFilm.hasAttribute('data-playing')) return;
-    clearTimeout(bannerFallbackTimer);
-    bannerSource = 'official';
-    bannerOfficialFilm.setAttribute('data-playing', '');
-    bannerFilm.pause();
-  });
-  bannerOfficialPlayer.on('ended', playOfficialBannerExcerpt);
-  bannerOfficialPlayer.on('error', showLocalBanner);
-  bannerOfficialPlayer.ready().then(playOfficialBannerExcerpt).catch(showLocalBanner);
-}
-
-function syncBannerMotion() {
-  if (bannerMotion.matches) {
-    clearTimeout(bannerFallbackTimer);
-    bannerFilm.pause();
-    bannerOfficialPlayer?.pause().catch(() => {});
-    return;
-  }
-  if (bannerSource === 'local') {
-    bannerFilm.play().catch(() => {});
-    return;
-  }
-  if (bannerSource === 'pending') {
-    clearTimeout(bannerFallbackTimer);
-    bannerFallbackTimer = setTimeout(showLocalBanner, officialBannerWait);
-  }
-  if (bannerOfficialPlayer) playOfficialBannerExcerpt();
-  else if (window.Vimeo?.Player) loadOfficialBanner();
-}
-bannerFilm.addEventListener('error', () => { bannerFilm.hidden = true; });
-bannerMotion.addEventListener('change', syncBannerMotion);
-syncBannerMotion();
-const bannerPlayerScript = document.createElement('script');
-bannerPlayerScript.src = 'https://player.vimeo.com/api/player.js';
-bannerPlayerScript.onload = loadOfficialBanner;
-bannerPlayerScript.onerror = showLocalBanner;
-document.head.append(bannerPlayerScript);
 initVisuals(); initMomentsCarousel(); renderOverview(); renderMapTabs(); drawMap(); initObserver();
 if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
   const manifest = document.createElement('link');
