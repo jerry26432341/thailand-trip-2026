@@ -379,6 +379,10 @@ body{
   background:linear-gradient(90deg,#111623ef 0%,#111623d6 30%,#11162374 66%,#1116232c 100%);
 }
 .hero-night-film{position:absolute;inset:0;z-index:-2;width:100%;height:100%;max-width:none;object-fit:cover;object-position:center 58%;pointer-events:none}
+.hero-vimeo-wrap{position:absolute;inset:0;z-index:-2;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .6s ease}
+.hero-vimeo-wrap.is-playing{opacity:1}
+.hero-vimeo{position:absolute;top:50%;left:50%;width:100%;height:100%;max-width:none;border:0;transform:translate(-50%,-50%)}
+@media(prefers-reduced-motion:reduce){.hero-vimeo-wrap{display:none}}
 .hero-night-inner{width:100%;padding-inline:clamp(20px,5vw,66px)}
 .hero-night .hero-copy{max-width:620px}
 .hero-night h1{color:#fff;font-size:clamp(46px,7vw,92px);line-height:1.06;margin:0 0 16px}
@@ -398,18 +402,49 @@ body{
 <body>
 <nav class="nav"><div class="nav-inner"><div class="brand">THE <b>SEVEN</b> ESCAPE ✳</div><div class="nav-actions"><a class="btn" href="#explore">編輯行程</a><a class="btn" href="#discussion">討論與匯出</a><button class="btn" id="shareBtn">↗ 分享</button><button class="btn" id="openSlide">▶ 展示模式</button></div></div></nav>
 <header class="hero hero-night">
-  <video id="bannerFilm" class="hero-night-film" muted playsinline loop preload="none" poster="trip-media/banner-bangkok-night-poster.jpg?v=night-2" src="trip-media/banner-bangkok-night-1080p.mp4?v=1080p-2" aria-hidden="true"></video>
+  <div class="hero-vimeo-wrap" aria-hidden="true"><iframe id="bannerVimeo" class="hero-vimeo" src="https://player.vimeo.com/video/1135284509?background=1&amp;muted=1&amp;autopause=0&amp;dnt=1" title="Bangkok banner video" tabindex="-1" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   <script>
   {
-    const film = document.getElementById('bannerFilm');
+    // Vijit Chao Phraya film: play only 3.6s–66.8s (skips the "2025" logo intro and end card).
+    const START = 3.6, END = 66.8;
+    const frame = document.getElementById('bannerVimeo');
+    const wrap = frame.parentElement;
+    const hero = wrap.parentElement;
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    function syncMotion() {
-      if (motion.matches) film.pause();
-      else film.play().catch(() => {});
+    const send = (method, value) => frame.contentWindow && frame.contentWindow.postMessage(JSON.stringify(value === undefined ? {method} : {method, value}), 'https://player.vimeo.com');
+    function fit() {
+      const w = hero.clientWidth, h = hero.clientHeight;
+      const fw = Math.max(w, h * 16 / 9), fh = Math.max(h, w * 9 / 16);
+      frame.style.width = fw + 'px'; frame.style.height = fh + 'px';
     }
-    film.addEventListener('error', () => { film.hidden = true; });
-    motion.addEventListener('change', syncMotion);
-    syncMotion();
+    let seeking = true, heard = false, retry;
+    function subscribe() {
+      send('addEventListener', 'playProgress');
+      send('addEventListener', 'timeupdate');
+      if (motion.matches) send('pause');
+    }
+    function startSubscribing() {
+      clearInterval(retry);
+      subscribe();
+      retry = setInterval(() => { if (heard) clearInterval(retry); else subscribe(); }, 400);
+    }
+    frame.addEventListener('load', startSubscribing);
+    window.addEventListener('message', e => {
+      if (e.origin !== 'https://player.vimeo.com' || e.source !== frame.contentWindow) return;
+      let msg; try { msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
+      if (!msg) return;
+      if (msg.event === 'ready') startSubscribing();
+      else if ((msg.event === 'playProgress' || msg.event === 'timeupdate') && msg.data) {
+        heard = true;
+        const t = msg.data.seconds;
+        if (t >= END || t < START - 0.3) { seeking = true; send('setCurrentTime', START); return; }
+        if (seeking) { seeking = false; wrap.classList.add('is-playing'); }
+      }
+    });
+    startSubscribing();
+    motion.addEventListener('change', () => send(motion.matches ? 'pause' : 'play'));
+    addEventListener('resize', fit);
+    fit();
   }
   </script>
   <div class="wrap hero-night-inner">
