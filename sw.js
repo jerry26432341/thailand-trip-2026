@@ -14,20 +14,11 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.mode !== 'navigate' || !event.request.url.startsWith(self.registration.scope)) return;
-  event.respondWith((async () => {
-    try {
-      const response = await fetch(event.request, {cache: 'no-cache'});
-      if (response.ok) {
-        try {
-          const cache = await caches.open(CACHE);
-          await cache.put(HOME, response.clone());
-        } catch {
-          // A cache failure must not block a successful network response.
-        }
-      }
-      return response;
-    } catch {
-      return (await caches.match(HOME)) || Response.error();
-    }
-  })());
+  const network = fetch(event.request, {cache: 'no-cache'});
+  event.waitUntil(network.then(response => {
+    if (!response.ok) return;
+    const copy = response.clone();
+    return caches.open(CACHE).then(cache => cache.put(HOME, copy));
+  }).catch(() => {}));
+  event.respondWith(network.catch(async () => (await caches.match(HOME)) || Response.error()));
 });
